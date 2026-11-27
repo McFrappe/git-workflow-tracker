@@ -23,6 +23,22 @@
   - Classic token: `repo` scope. It covers personal and organization repos.
   - Fine-grained token: Actions read access. It covers one owner.
 
+## Download
+
+1. Download `WorkflowTracker.dmg` from the [latest release](https://github.com/McFrappe/git-workflow-tracker/releases/latest).
+2. Open it and drag `WorkflowTracker.app` to the Applications folder.
+3. Open the app. macOS blocks it because it is not notarized.
+4. Go to System Settings > Privacy & Security and click "Open Anyway".
+
+## Release
+
+Push a version tag. GitHub Actions builds the app and publishes the release.
+
+```sh
+git tag v0.1.0
+git push git-workflow-tracker v0.1.0
+```
+
 ## Build
 
 ```sh

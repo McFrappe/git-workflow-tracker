@@ -1,0 +1,32 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set version from tag
+        run: plutil -replace CFBundleShortVersionString -string "${GITHUB_REF_NAME#v}" Info.plist
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Package
+        run: |
+          mkdir dmg
+          cp -R build/WorkflowTracker.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Workflow Tracker" -srcfolder dmg -format UDZO -o WorkflowTracker.dmg
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" WorkflowTracker.dmg --title "$GITHUB_REF_NAME" --generate-notes
