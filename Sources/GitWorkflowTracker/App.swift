@@ -127,12 +127,17 @@ final class StatusIconView: NSView {
     private static let pad: CGFloat = 6
     private static let gap: CGFloat = 3
     private static let spinKey = "spin"
+    private static let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
 
     private let icon = CALayer()
     private let mask = CALayer()
-    private let label = NSTextField(labelWithString: "")
+    private let label = CATextLayer()
+    private var text = ""
+    private var textSize = CGSize.zero
     private var symbol = ""
     private var spinning = false
+    private var renderedSymbol = ""
+    private var renderedScale: CGFloat = 0
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -140,9 +145,9 @@ final class StatusIconView: NSView {
         mask.contentsGravity = .center
         icon.mask = mask
         layer?.addSublayer(icon)
-        label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        label.textColor = .labelColor
-        addSubview(label)
+        label.font = Self.font
+        label.fontSize = Self.font.pointSize
+        layer?.addSublayer(label)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -156,12 +161,18 @@ final class StatusIconView: NSView {
             self.symbol = symbol
             refreshIcon()
         }
-        label.stringValue = text ?? ""
-        label.sizeToFit()
+        if self.text != text ?? "" {
+            self.text = text ?? ""
+            textSize = NSAttributedString(string: self.text, attributes: [.font: Self.font]).size()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            label.string = self.text
+            CATransaction.commit()
+            needsLayout = true
+        }
         self.spinning = spinning
         refreshSpin()
-        needsLayout = true
-        let textWidth = label.stringValue.isEmpty ? 0 : Self.gap + label.frame.width
+        let textWidth = self.text.isEmpty ? 0 : Self.gap + textSize.width.rounded(.up)
         return (Self.pad + Self.iconSide + textWidth + Self.pad).rounded(.up)
     }
 
@@ -172,9 +183,10 @@ final class StatusIconView: NSView {
         icon.frame = NSRect(x: Self.pad, y: ((bounds.height - Self.iconSide) / 2).rounded(),
                             width: Self.iconSide, height: Self.iconSide)
         mask.frame = icon.bounds
+        label.frame = NSRect(x: Self.pad + Self.iconSide + Self.gap,
+                             y: ((bounds.height - textSize.height) / 2).rounded(),
+                             width: textSize.width.rounded(.up), height: textSize.height.rounded(.up))
         CATransaction.commit()
-        label.setFrameOrigin(NSPoint(x: Self.pad + Self.iconSide + Self.gap,
-                                     y: ((bounds.height - label.frame.height) / 2).rounded()))
     }
 
     override func viewDidMoveToWindow() {
@@ -195,24 +207,32 @@ final class StatusIconView: NSView {
 
     private func refreshIcon() {
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        guard symbol != renderedSymbol || scale != renderedScale else { return }
+        renderedSymbol = symbol
+        renderedScale = scale
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         mask.contents = image?.layerContents(forContentsScale: scale)
         mask.contentsScale = scale
+        label.contentsScale = scale
         CATransaction.commit()
         refreshColor()
     }
 
     /// Follows the menu bar's light or dark appearance, like a template image.
     private func refreshColor() {
+        var color: CGColor?
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            icon.backgroundColor = NSColor.labelColor.cgColor
-            CATransaction.commit()
+            color = NSColor.labelColor.cgColor
         }
+        guard icon.backgroundColor != color else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        icon.backgroundColor = color
+        label.foregroundColor = color
+        CATransaction.commit()
     }
 
     private func refreshSpin() {
