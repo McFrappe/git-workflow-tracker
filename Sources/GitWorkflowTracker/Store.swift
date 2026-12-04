@@ -89,7 +89,12 @@ final class Store: ObservableObject {
             if signedIn { start() }
         }
     }
+    @Published var pauseWhenLocked: Bool {
+        didSet { UserDefaults.standard.set(pauseWhenLocked, forKey: "pauseWhenLocked") }
+    }
 
+    private var locked = false
+    private var lockObservers: [NSObjectProtocol] = []
     private var clients: [String: GitHub] = [:] // by login
     private var loop: Task<Void, Never>?
     private let opener = NotificationOpener()
@@ -102,6 +107,7 @@ final class Store: ObservableObject {
         interval = Store.intervals.contains(saved) ? saved : 30
         collapsed = Set(UserDefaults.standard.stringArray(forKey: "collapsed") ?? [])
         animations = UserDefaults.standard.object(forKey: "animations") as? Bool ?? true
+        pauseWhenLocked = UserDefaults.standard.object(forKey: "pauseWhenLocked") as? Bool ?? true
         let count = UserDefaults.standard.integer(forKey: "historyCount")
         historyCount = Store.historyCounts.contains(count) ? count : 5
         repoAccount = UserDefaults.standard.dictionary(forKey: "repoAccount") as? [String: String] ?? [:]
@@ -116,6 +122,7 @@ final class Store: ObservableObject {
         accounts = known
 
         if canNotify { UNUserNotificationCenter.current().delegate = opener }
+        observeLock()
         if signedIn {
             if !watched.isEmpty { askForNotifications() }
             start()
@@ -316,12 +323,27 @@ final class Store: ObservableObject {
 
     func start() {
         loop?.cancel()
+        if locked && pauseWhenLocked { return }
         loop = Task {
             while !Task.isCancelled {
                 await poll()
                 try? await Task.sleep(for: .seconds(interval))
             }
         }
+    }
+
+    private func observeLock() {
+        let center = DistributedNotificationCenter.default()
+        lockObservers = [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)].map { name, locked in
+            center.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setLocked(locked) }
+            }
+        }
+    }
+
+    private func setLocked(_ locked: Bool) {
+        self.locked = locked
+        if signedIn && pauseWhenLocked { start() }
     }
 
     func poll() async {

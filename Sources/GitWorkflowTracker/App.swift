@@ -483,6 +483,7 @@ struct ContentView: View {
                 Picker("Poll Every", selection: $store.interval) {
                     ForEach(Store.intervals, id: \.self) { Text("\(Int($0)) Seconds").tag($0) }
                 }
+                Toggle("Pause When Screen Is Locked", isOn: $store.pauseWhenLocked)
                 Picker("Finished Runs per Repo", selection: $store.historyCount) {
                     ForEach(Store.historyCounts, id: \.self) { Text($0 == 1 ? "Latest Only" : "\($0)").tag($0) }
                 }
